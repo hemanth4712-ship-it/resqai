@@ -7,9 +7,9 @@ RESQ AI is a simulation-first emergency coordination prototype. It connects inci
 ## Project layout
 
 ```text
-src/
+frontend/
   backend/    # FastAPI API, database models, and tests
-  frontend/   # React application and static assets
+  src/        # React application and static assets
 docs/
 Dockerfile   # Single-service full-stack deployment
 render.yaml
@@ -32,7 +32,7 @@ Prerequisites: Python 3.11+ (the `py` launcher), Node.js 20+, and npm.
 2. In PowerShell, install backend dependencies and start the API:
 
    ```powershell
-   cd src\backend
+   cd frontend\backend
    py -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
@@ -41,7 +41,7 @@ Prerequisites: Python 3.11+ (the `py` launcher), Node.js 20+, and npm.
 3. In a second terminal, install frontend dependencies and start Vite:
 
    ```powershell
-   cd src\frontend
+   cd frontend
    npm.cmd install
    npm.cmd run dev
    ```
@@ -84,7 +84,7 @@ With Docker Desktop installed, copy `.env.example` to `.env`, then run:
 docker compose up --build
 ```
 
-The frontend is served at `http://localhost:3000` and the API at `http://localhost:8000/docs`. Docker defaults to a persistent local SQLite volume. To use Supabase, set `DATABASE_URL` in `.env` first.
+The full app is served at `http://localhost:3000`, with API docs at `http://localhost:3000/docs`. Docker defaults to a persistent local SQLite volume. To use Supabase, set `DATABASE_URL` in `.env` first.
 
 ## Deploy the entire app as one service
 
@@ -106,9 +106,9 @@ Production mode refuses to start without a persistent PostgreSQL URL and a stron
 
 ### Deploy the full app on Vercel
 
-The root `app.py` exposes the FastAPI application to Vercel, and root `requirements.txt` installs the backend dependencies. `vercel.json` builds the React frontend into `src/frontend/dist`; FastAPI serves those built files and handles `/api/v1/*` on the same origin. This avoids the login 404 caused by deploying only Vite's static output.
+The `frontend/` directory is the Vercel project root. Its `app.py` exposes FastAPI, `requirements.txt` installs backend dependencies, and `vercel.json` builds the React application into `dist/` and includes that output in the FastAPI function bundle. FastAPI serves the built files and handles `/api/v1/*` on the same origin.
 
-In Vercel, set the project **Root Directory** to `.` (the repository root) and use the repository's build settings. Add these environment variables in **Project Settings → Environment Variables** for each deployment environment:
+In Vercel, set **Root Directory** to `frontend` and select the FastAPI framework preset so the API is deployed with the UI. The build command is configured in `frontend/vercel.json`. Add these environment variables in **Project Settings → Environment Variables** for each deployment environment:
 
 - `APP_ENV=production`
 - `DATABASE_URL`: Supabase PostgreSQL connection string using `postgresql+psycopg://...` and `sslmode=require` (URL-encode special characters in the password; use the session pooler URL if needed).
@@ -122,13 +122,13 @@ Never put database passwords, JWT secrets, or Gemini keys in source files or `VI
 ## Tests
 
 ```powershell
-cd src\backend
+cd frontend\backend
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest
 ```
 
 ```powershell
-cd src\frontend
+cd frontend
 npm.cmd install
 npm.cmd run build
 ```

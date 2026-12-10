@@ -696,7 +696,7 @@ def list_audit(db: Db, user: CurrentUser):
 
 
 FRONTEND_DIST = Path(
-    os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist")
+    os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "dist")
 ).resolve()
 
 

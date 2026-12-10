@@ -2,7 +2,7 @@
 
 ## System boundaries
 
-- **React + TypeScript + Vite** owns the operator command center, authentication screens, charts, forms, and OpenStreetMap/Leaflet visualization.
+- **React + TypeScript + Vite** owns the operator command center, charts, forms, and OpenStreetMap/Leaflet visualization.
 - **FastAPI** is the sole authority for authentication, role checks, validation, resource allocation, audit entries, simulation state, and Gemini requests.
 - **SQLAlchemy** persists application data. Local development uses SQLite; `DATABASE_URL` selects PostgreSQL/Supabase.
 - **Agent modules** return structured deterministic outputs. Gemini is an optional language synthesis layer and cannot allocate stock, change status, or dispatch a vehicle.
@@ -11,7 +11,9 @@
 ## Project layout
 
 ```text
-src/
+frontend/
+  app.py           # Vercel FastAPI entrypoint
+  requirements.txt # Backend dependencies for Vercel
   backend/
     app/
       agents.py     # Seven-agent workflow and explainable deterministic decisions
@@ -21,15 +23,15 @@ src/
       schemas.py    # Pydantic request validation
       security.py   # Password hashing and signed JWTs
     tests/          # API and approval-gate tests
-  frontend/
-    src/
-      api.ts        # Authenticated API client
-      App.tsx       # Navigation and functional module pages
-      types.ts      # Shared API response types
-      index.css     # Responsive dark command-center design system
+  src/
+    api.ts          # API client
+    App.tsx         # Navigation and functional module pages
+    types.ts        # Shared API response types
+    index.css       # Responsive dark command-center design system
+  dist/             # Production frontend build
 docs/
   ARCHITECTURE.md
-Dockerfile         # Single-service frontend + API deployment
+Dockerfile          # Single-service frontend + API deployment
 ```
 
 ## Database entities
