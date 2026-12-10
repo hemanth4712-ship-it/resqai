@@ -145,6 +145,7 @@ def current_user(
 
 
 CurrentUser = Annotated[models.User, Depends(current_user)]
+DEMO_USER_EMAIL = "demo@resq.ai"
 
 
 def require_operator(user: CurrentUser) -> models.User:
@@ -158,6 +159,14 @@ Operator = Annotated[models.User, Depends(require_operator)]
 
 def record_audit(db: Session, user: models.User, action: str, entity_type: str, entity_id: int | None = None):
     db.add(models.AuditLog(user_id=user.id, action=action, entity_type=entity_type, entity_id=entity_id))
+
+
+def auth_response(user: models.User) -> dict[str, object]:
+    return {
+        "access_token": create_access_token(user.id, user.role),
+        "token_type": "bearer",
+        "user": {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role},
+    }
 
 
 def emergency_dict(item: models.Emergency) -> dict:
@@ -184,7 +193,7 @@ async def gemini_summary(prompt: str) -> str:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         return ""
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
     try:
         async with httpx.AsyncClient(timeout=25) as client:
@@ -193,7 +202,7 @@ async def gemini_summary(prompt: str) -> str:
                 headers={"x-goog-api-key": key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 300},
+                    "generationConfig": {"maxOutputTokens": 300},
                 },
             )
     except httpx.RequestError as exc:
@@ -217,6 +226,8 @@ def health(db: Db):
 @app.post("/api/v1/auth/register", status_code=201)
 def register(payload: RegisterInput, db: Db):
     email = payload.email.strip().lower()
+    if email == DEMO_USER_EMAIL:
+        raise HTTPException(status_code=409, detail="This email is reserved for demo sessions.")
     if db.scalar(select(models.User.id).where(models.User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
     user = models.User(email=email, full_name=payload.full_name.strip(), password_hash=hash_password(payload.password), role="viewer")
@@ -235,11 +246,33 @@ def login(payload: LoginInput, db: Db):
     user = db.scalar(select(models.User).where(models.User.email == payload.email.strip().lower()))
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
-    return {
-        "access_token": create_access_token(user.id, user.role),
-        "token_type": "bearer",
-        "user": {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role},
-    }
+    return auth_response(user)
+
+
+@app.post("/api/v1/auth/demo")
+def create_demo_session(db: Db):
+    user = db.scalar(select(models.User).where(models.User.email == DEMO_USER_EMAIL))
+    if user is None:
+        user = models.User(
+            email=DEMO_USER_EMAIL,
+            full_name="RESQ Demo Viewer",
+            password_hash=hash_password(os.urandom(32).hex()),
+            role="viewer",
+        )
+        db.add(user)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            user = db.scalar(select(models.User).where(models.User.email == DEMO_USER_EMAIL))
+            if user is None:
+                raise HTTPException(status_code=503, detail="Unable to create the demo session.")
+        else:
+            db.refresh(user)
+    if user.role != "viewer":
+        logger.error("The reserved demo account does not have the viewer role.")
+        raise HTTPException(status_code=503, detail="The demo session is unavailable.")
+    return auth_response(user)
 
 
 @app.get("/api/v1/auth/me")

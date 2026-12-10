@@ -1,8 +1,9 @@
+import asyncio
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["JWT_SECRET_KEY"] = "test-only-signing-secret-for-resq"
-os.environ.pop("GEMINI_API_KEY", None)
+os.environ["GEMINI_API_KEY"] = ""
 os.environ["APP_ENV"] = "development"
 
 import pytest
@@ -87,6 +88,81 @@ def test_viewer_cannot_create_or_approve_operations():
             },
         )
         assert response.status_code == 403
+
+
+def test_demo_session_is_read_only_and_reserves_its_email():
+    with TestClient(app) as client:
+        response = client.post("/api/v1/auth/demo")
+        assert response.status_code == 200
+        session = response.json()
+        assert session["user"]["role"] == "viewer"
+        second_session = client.post("/api/v1/auth/demo").json()
+        assert second_session["user"]["id"] == session["user"]["id"]
+
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        assert client.get("/api/v1/dashboard", headers=headers).status_code == 200
+        incident = client.post(
+            "/api/v1/emergencies",
+            headers=headers,
+            json={
+                "title": "Demo viewer permission test",
+                "disaster_type": "flood",
+                "location": "Bengaluru",
+                "latitude": 12.9716,
+                "longitude": 77.5946,
+                "affected_people": 3,
+            },
+        )
+        assert incident.status_code == 403
+
+        registration = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "demo@resq.ai",
+                "password": "CannotClaimThisDemo",
+                "full_name": "Demo Account Claim",
+            },
+        )
+        assert registration.status_code == 409
+
+
+def test_gemini_summary_uses_configured_model_without_external_request(monkeypatch):
+    from app import main
+
+    requests = []
+
+    class FakeResponse:
+        is_error = False
+
+        @staticmethod
+        def json():
+            return {"candidates": [{"content": {"parts": [{"text": "Test summary."}]}}]}
+
+    class FakeAsyncClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            requests.append((url, headers, json))
+            return FakeResponse()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeAsyncClient)
+
+    assert asyncio.run(main.gemini_summary("Test prompt.")) == "Test summary."
+    assert requests[0][0] == (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "gemini-3.5-flash-lite:generateContent"
+    )
+    assert requests[0][1]["x-goog-api-key"] == "test-only-key"
+    assert requests[0][2]["generationConfig"] == {"maxOutputTokens": 300}
 
 
 def test_single_service_serves_frontend_and_keeps_api_errors_as_json(tmp_path, monkeypatch):

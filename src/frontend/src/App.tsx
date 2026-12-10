@@ -1,9 +1,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  Activity, AlertTriangle, ArrowDownToLine, Bot, Boxes, CarFront, Check, ChevronDown,
+  Activity, AlertTriangle, ArrowDownToLine, Bot, Boxes, CarFront, Check,
   CircleHelp, ClipboardCheck, CloudRain, Command, FileBarChart2, LayoutDashboard,
-  LogOut, MapPinned, Menu, MessageCircle, PackageCheck, Plus, Radio, RefreshCw,
+  MapPinned, Menu, MessageCircle, PackageCheck, Plus, Radio, RefreshCw,
   Search, Send, Settings, ShieldCheck, Siren, Truck, X,
 } from "lucide-react";
 import {
@@ -43,21 +43,31 @@ const fmt = new Intl.NumberFormat("en-US");
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [page, setPage] = useState<PageId>("overview");
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [assistantOpen, setAssistantOpen] = useState(false);
 
-  useEffect(() => {
-    if (!localStorage.getItem("resq_token")) {
+  const startDemoSession = useCallback(async () => {
+    setAuthReady(false);
+    setAuthError("");
+    setAccessToken(null);
+    try {
+      const session = await post<{ access_token: string; user: User }>("/auth/demo");
+      setAccessToken(session.access_token);
+      setUser(session.user);
+    } catch (reason) {
+      setUser(null);
+      setAuthError(reason instanceof Error ? reason.message : "Unable to start a demo session.");
+    } finally {
       setAuthReady(true);
-      return;
     }
-    api<User>("/auth/me")
-      .then(setUser)
-      .catch(() => setAccessToken(null))
-      .finally(() => setAuthReady(true));
   }, []);
+
+  useEffect(() => {
+    void startDemoSession();
+  }, [startDemoSession]);
 
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
   useEffect(() => {
@@ -73,18 +83,8 @@ function App() {
       window.removeEventListener("resq-navigate", handleNavigate);
     };
   }, [refresh]);
-  const onLogin = (nextUser: User, token: string) => {
-    setAccessToken(token);
-    setUser(nextUser);
-    setError("");
-  };
-  const signOut = () => {
-    setAccessToken(null);
-    setUser(null);
-  };
-
   if (!authReady) return <div className="loading-screen"><div className="brand-mark"><ShieldCheck size={23} /></div><span>Starting command center…</span></div>;
-  if (!user) return <LoginScreen onLogin={onLogin} />;
+  if (!user) return <div className="loading-screen"><div><div className="brand-mark"><ShieldCheck size={23} /></div><p>{authError || "Unable to start a demo session."}</p><button className="primary-btn" onClick={() => void startDemoSession()}>Retry</button></div></div>;
 
   const active = navigation.find((item) => item.id === page) ?? navigation[0];
   const PageIcon = active.icon;
@@ -116,7 +116,6 @@ function App() {
           <div className="user-card">
             <div className="avatar">{user.full_name.slice(0, 1).toUpperCase()}</div>
             <div className="user-meta"><strong>{user.full_name}</strong><span>{user.role}</span></div>
-            <button className="icon-btn" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={16} /></button>
           </div>
         </div>
       </aside>
@@ -131,7 +130,7 @@ function App() {
           <div className="topbar-actions">
             <div className="live-clock"><span className="pulse-dot" /> SIMULATION ACTIVE</div>
             <button className="icon-btn help-btn" aria-label="Open assistant" onClick={() => setAssistantOpen(true)}><CircleHelp size={18} /></button>
-            <div className="top-user"><span>{user.full_name}</span><ChevronDown size={14} /></div>
+            <div className="top-user"><span>{user.full_name}</span></div>
           </div>
         </header>
         {error && <div className="global-error"><AlertTriangle size={16} />{error}<button onClick={() => setError("")}><X size={15} /></button></div>}
@@ -152,56 +151,6 @@ function App() {
       </main>
       <button className="assistant-fab" onClick={() => setAssistantOpen(true)} aria-label="Ask RESQ Assistant"><MessageCircle size={19} /><span>RESQ Assistant</span></button>
       {assistantOpen && <AssistantPanel onClose={() => setAssistantOpen(false)} onError={setError} />}
-    </div>
-  );
-}
-
-function LoginScreen({ onLogin }: { onLogin: (user: User, token: string) => void }) {
-  const [registering, setRegistering] = useState(false);
-  const [email, setEmail] = useState("admin@resq.ai");
-  const [password, setPassword] = useState("ResqAdmin!2026");
-  const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      if (registering) {
-        await post("/auth/register", { email, password, full_name: name });
-      }
-      const result = await post<{ access_token: string; user: User }>("/auth/login", { email, password });
-      onLogin(result.user, result.access_token);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to sign in.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="login-screen">
-      <div className="login-decoration decoration-one" /><div className="login-decoration decoration-two" />
-      <div className="login-aside">
-        <div className="brand-lockup login-brand"><div className="brand-mark"><ShieldCheck size={23} /></div><div><strong>RESQ<span> AI</span></strong><small>RESPONSE NETWORK</small></div></div>
-        <div className="login-message"><span className="eyebrow"><span className="pulse-dot" /> DISASTER RESPONSE PLATFORM</span><h1>When every<br />minute <em>matters.</em></h1><p>One connected network for emergency intelligence, relief resources, and coordinated response.</p></div>
-        <div className="login-footer"><span>SIMULATION MODE</span><span>BUILT FOR RESILIENCE <Activity size={14} /></span></div>
-      </div>
-      <div className="login-form-side">
-        <form className="login-card" onSubmit={submit}>
-          <div className="login-card-heading"><span className="eyebrow">COMMAND ACCESS</span><h2>{registering ? "Create your account" : "Welcome back"}</h2><p>{registering ? "Register for a read-only RESQ account." : "Sign in to your operations workspace."}</p></div>
-          {registering && <label>Full name<input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></label>}
-          <label>Email address<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
-          <label>Password<input required type="password" minLength={registering ? 10 : 1} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={registering ? "new-password" : "current-password"} /></label>
-          {error && <div className="form-error"><AlertTriangle size={15} />{error}</div>}
-          <button className="primary-btn login-submit" disabled={busy}>{busy ? "Please wait…" : registering ? "Create account" : "Enter command center"}<span>→</span></button>
-          <button type="button" className="text-button register-toggle" onClick={() => { setRegistering(!registering); setError(""); }}>{registering ? "Back to sign in" : "Need an account? Register as viewer"}</button>
-          {!registering && <div className="demo-credential"><ShieldCheck size={15} /><span>Demo access uses the prefilled admin account.</span></div>}
-          <div className="simulation-note"><span className="pulse-dot" /> All operations shown are simulated</div>
-        </form>
-      </div>
     </div>
   );
 }
@@ -453,8 +402,8 @@ function SettingsPage({ user }: { user: User }) {
   const [auditError, setAuditError] = useState("");
   useEffect(() => { if (user.role === "admin") api<typeof audit>("/audit").then(setAudit).catch((error) => setAuditError(error.message)); }, [user.role]);
   return <>
-    <PageHeading eyebrow="ACCOUNT & SECURITY" title="Profile & settings" description="Manage the signed-in profile and review access boundaries." />
-    <div className="settings-grid"><section className="panel profile-panel"><div className="profile-large-avatar">{user.full_name.slice(0, 1).toUpperCase()}</div><span className="eyebrow">SIGNED-IN USER</span><h2>{user.full_name}</h2><p>{user.email}</p><span className={`role-pill ${user.role}`}>{user.role}</span><div className="profile-security"><ShieldCheck size={17} /><div><strong>Role-based permissions</strong><span>Current role controls write, approval, and delete access.</span></div></div></section>
+    <PageHeading eyebrow="DEMO PROFILE" title="Profile & settings" description="View the active demo profile and its access boundaries." />
+    <div className="settings-grid"><section className="panel profile-panel"><div className="profile-large-avatar">{user.full_name.slice(0, 1).toUpperCase()}</div><span className="eyebrow">DEMO USER</span><h2>{user.full_name}</h2><p>{user.email}</p><span className={`role-pill ${user.role}`}>{user.role}</span><div className="profile-security"><ShieldCheck size={17} /><div><strong>Role-based permissions</strong><span>Current role controls write, approval, and delete access.</span></div></div></section>
       <section className="panel settings-info"><div className="panel-heading"><div><span className="eyebrow">SYSTEM CONFIGURATION</span><h2>Environment</h2></div></div><div className="settings-line"><span>Operating mode</span><strong><i className="pulse-dot" /> Simulation only</strong></div><div className="settings-line"><span>Data store</span><strong>Application database</strong></div><div className="settings-line"><span>Gemini integration</span><strong>Server-side optional</strong></div><div className="settings-line"><span>External dispatch</span><strong>Disabled</strong></div><p className="settings-note">Configure private service credentials in the backend <code>.env</code> file. Never add keys to frontend environment variables or commit them.</p></section>
     </div>
     {user.role === "admin" && <section className="panel table-panel audit-panel"><div className="panel-heading"><div><span className="eyebrow">ADMIN ACCESS</span><h2>Recent audit log</h2></div></div>{auditError ? <div className="form-error">{auditError}</div> : audit.length ? <div className="activity-list">{audit.map((entry) => <div className="activity-row" key={entry.id}><span className="activity-dot info" /><span className="activity-message">{entry.action} · {entry.entity_type}</span><time>{new Date(entry.created_at).toLocaleString()}</time></div>)}</div> : <div className="empty-state">No audit records yet.</div>}</section>}

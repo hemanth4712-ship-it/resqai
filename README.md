@@ -17,7 +17,7 @@ render.yaml
 
 ## What works in this prototype
 
-- FastAPI REST API with JWT login, role checks, validation, audit records, and a SQLite development database.
+- FastAPI REST API with JWT role checks, validation, audit records, and a SQLite development database. The browser starts a read-only demo session automatically; operator and admin actions remain protected.
 - Optional PostgreSQL connection, including Supabase PostgreSQL via `DATABASE_URL`.
 - React + TypeScript command center with responsive overview, emergency intake, agent network, warehouse inventory, fleet, Leaflet map, analytics, CSV/PDF export, notifications, and profile pages.
 - Seven structured agent outputs coordinated into one plan. Deterministic analysis works without an AI key; optional Gemini summaries are server-side only.
@@ -50,6 +50,8 @@ Prerequisites: Python 3.11+ (the `py` launcher), Node.js 20+, and npm.
 
 The first backend start creates the schema and sample warehouses/fleet. Demo accounts:
 
+The browser opens as **RESQ Demo Viewer** without a sign-in screen. This session can view data but cannot create or approve operations. Operator/admin accounts remain available for backend/API use.
+
 | Role | Email | Password |
 |---|---|---|
 | Admin | `admin@resq.ai` | `ResqAdmin!2026` |
@@ -69,7 +71,7 @@ The connection string shared in chat contains a password placeholder, so the dat
 
    URL-encode special characters in the password. Use the Supabase session pooler connection string if direct database connectivity is unavailable on your network. The backend creates its tables on startup; review `docs/ARCHITECTURE.md` before applying schema changes to a shared database.
 
-2. To enable Gemini summaries, set `GEMINI_API_KEY` to a **newly rotated** key in the root `.env`. The key stays on the backend and is never compiled into the frontend.
+2. To enable Gemini summaries, set `GEMINI_API_KEY` to a **newly rotated** key in the root `.env` and set `GEMINI_MODEL=gemini-3.5-flash-lite` (the default). The key stays on the backend and is never compiled into the frontend.
 3. Restart the backend. `GET /api/health` reports database connectivity. Without a Gemini key, agent analysis and database-grounded assistant answers still work deterministically.
 
 Never paste service keys into source files, commits, frontend `VITE_*` variables, or screenshots. Do not use the exposed key again.
@@ -96,6 +98,7 @@ The root `Dockerfile` builds the React frontend and packages it with FastAPI. Fa
    - `DATABASE_URL`: your Supabase PostgreSQL connection string with `sslmode=require` (URL-encode special characters in the password). Use the Supabase session pooler URL if the direct host is unreachable.
    - `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`: your initial admin login. Use a unique strong password; these credentials are used only when the database has no users.
    - `GEMINI_API_KEY`: optional, and only a newly rotated key. Keep it in Render's backend environment variables, never in the frontend.
+   - `GEMINI_MODEL=gemini-3.5-flash-lite`: optional model override; this is the default.
    - Render generates `JWT_SECRET_KEY` from the blueprint. Keep `APP_ENV=production`.
 4. Deploy the single `resq-ai` service. Open the service URL; `/api/health` should return `{"status":"healthy","database":"connected","mode":"simulation-first"}`.
 
@@ -112,6 +115,7 @@ In Vercel, set the project **Root Directory** to `.` (the repository root) and u
 - `JWT_SECRET_KEY`: a newly generated random secret of at least 32 characters.
 - `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`: your initial admin login, with a unique strong password.
 - `GEMINI_API_KEY`: optional; only configure a newly rotated key.
+- `GEMINI_MODEL=gemini-3.5-flash-lite`: optional model override; this is the default.
 
 Never put database passwords, JWT secrets, or Gemini keys in source files or `VITE_*` variables. The frontend calls `/api/v1` on its own origin; no `VITE_API_BASE_URL` or cross-origin CORS configuration is needed. Vercel's function is stateless, so use PostgreSQL rather than SQLite for production. The same root `Dockerfile` and `render.yaml` remain available for a single persistent Render service.
 
