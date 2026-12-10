@@ -73,6 +73,23 @@ docker compose up --build
 
 The frontend is served at `http://localhost:3000` and the API at `http://localhost:8000/docs`. Docker defaults to a persistent local SQLite volume. To use Supabase, set `DATABASE_URL` in `.env` first.
 
+## Deploy the entire app as one service
+
+The root `Dockerfile` builds the React frontend and packages it with FastAPI. FastAPI serves both the website and `/api` endpoints from the same origin, so the project deploys as **one web service**, not as separate frontend/backend services. The same-origin UI is available at `/`; the API health check is `/api/health`.
+
+### Deploy on Render
+
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint**, select this repository, and apply the root `render.yaml`. If creating a Web Service manually, select **Docker** and leave the root directory as `.`.
+3. Configure the prompted environment variables:
+   - `DATABASE_URL`: your Supabase PostgreSQL connection string with `sslmode=require` (URL-encode special characters in the password). Use the Supabase session pooler URL if the direct host is unreachable.
+   - `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`: your initial admin login. Use a unique strong password; these credentials are used only when the database has no users.
+   - `GEMINI_API_KEY`: optional, and only a newly rotated key. Keep it in Render's backend environment variables, never in the frontend.
+   - Render generates `JWT_SECRET_KEY` from the blueprint. Keep `APP_ENV=production`.
+4. Deploy the single `resq-ai` service. Open the service URL; `/api/health` should return `{"status":"healthy","database":"connected","mode":"simulation-first"}`.
+
+Production mode refuses to start without a persistent PostgreSQL URL and a strong JWT secret, and it does not create public demo admin accounts. Registering through the website creates viewer accounts; use the configured bootstrap admin for operations.
+
 ## Tests
 
 ```powershell

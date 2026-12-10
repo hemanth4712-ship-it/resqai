@@ -3,7 +3,9 @@ import os
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["JWT_SECRET_KEY"] = "test-only-signing-secret-for-resq"
 os.environ.pop("GEMINI_API_KEY", None)
+os.environ["APP_ENV"] = "development"
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -85,3 +87,41 @@ def test_viewer_cannot_create_or_approve_operations():
             },
         )
         assert response.status_code == 403
+
+
+def test_single_service_serves_frontend_and_keeps_api_errors_as_json(tmp_path, monkeypatch):
+    from app import main
+
+    (tmp_path / "index.html").write_text("<html>RESQ deployment</html>", encoding="utf-8")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app.js").write_text("console.log('resq');", encoding="utf-8")
+    monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path)
+
+    with TestClient(app) as client:
+        root = client.get("/")
+        asset = client.get("/assets/app.js")
+        unknown_api = client.get("/api/not-a-route")
+
+    assert root.status_code == 200
+    assert "RESQ deployment" in root.text
+    assert asset.status_code == 200
+    assert "console.log" in asset.text
+    assert unknown_api.status_code == 404
+    assert unknown_api.json()["detail"] == "API endpoint not found."
+
+
+def test_production_requires_persistent_database_and_strong_jwt(tmp_path, monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setattr(main, "DATABASE_URL", "sqlite:///./not-for-production.db")
+    monkeypatch.setenv("JWT_SECRET_KEY", "a" * 48)
+    with pytest.raises(RuntimeError, match="persistent PostgreSQL"):
+        with TestClient(app):
+            pass
+
+    monkeypatch.setattr(main, "DATABASE_URL", "postgresql+psycopg://user:pass@localhost/db")
+    monkeypatch.setenv("JWT_SECRET_KEY", "too-short")
+    with pytest.raises(RuntimeError, match="at least 32 characters"):
+        with TestClient(app):
+            pass

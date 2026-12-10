@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -8,6 +9,7 @@ import httpx
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -15,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from . import models
 from .agents import AGENT_NAMES, analyze, prioritize
-from .database import Base, SessionLocal, engine, get_db
+from .database import DATABASE_URL, Base, SessionLocal, engine, get_db
 from .schemas import (
     AnalyzeInput,
     AssistantInput,
@@ -35,7 +37,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 
 def _seed(db: Session) -> None:
-    if not db.scalar(select(models.User.id).limit(1)):
+    if not db.scalar(select(models.User.id).limit(1)) and os.getenv("APP_ENV", "development").lower() != "production":
         db.add_all(
             [
                 models.User(
@@ -52,6 +54,20 @@ def _seed(db: Session) -> None:
                 ),
             ]
         )
+    if not db.scalar(select(models.User.id).limit(1)) and os.getenv("APP_ENV", "development").lower() == "production":
+        admin_email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+        admin_password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "")
+        if bool(admin_email) != bool(admin_password):
+            raise RuntimeError("Set both BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD, or leave both empty.")
+        if admin_email:
+            db.add(
+                models.User(
+                    email=admin_email,
+                    full_name="RESQ Administrator",
+                    password_hash=hash_password(admin_password),
+                    role="admin",
+                )
+            )
     if not db.scalar(select(models.Warehouse.id).limit(1)):
         warehouses = [
             models.Warehouse(name="Central Relief Hub", location="Bengaluru Central", latitude=12.9716, longitude=77.5946),
@@ -77,6 +93,11 @@ def _seed(db: Session) -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    production = os.getenv("APP_ENV", "development").lower() == "production"
+    if production and len(os.getenv("JWT_SECRET_KEY", "")) < 32:
+        raise RuntimeError("Production requires a JWT_SECRET_KEY of at least 32 characters.")
+    if production and DATABASE_URL.startswith("sqlite"):
+        raise RuntimeError("Production requires a persistent PostgreSQL DATABASE_URL.")
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         _seed(db)
@@ -639,3 +660,24 @@ def list_audit(db: Db, user: CurrentUser):
         raise HTTPException(status_code=403, detail="Admin role required.")
     entries = db.scalars(select(models.AuditLog).order_by(models.AuditLog.created_at.desc()).limit(100)).all()
     return [{"id": item.id, "user_id": item.user_id, "action": item.action, "entity_type": item.entity_type, "entity_id": item.entity_id, "created_at": item.created_at} for item in entries]
+
+
+FRONTEND_DIST = Path(
+    os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist")
+).resolve()
+
+
+@app.get("/{frontend_path:path}", include_in_schema=False)
+def serve_frontend(frontend_path: str):
+    if frontend_path == "api" or frontend_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API endpoint not found.")
+    if not FRONTEND_DIST.is_dir():
+        raise HTTPException(status_code=404, detail="Frontend build is not available.")
+
+    frontend_root = FRONTEND_DIST.resolve()
+    requested_file = (frontend_root / frontend_path).resolve()
+    if requested_file != frontend_root and frontend_root not in requested_file.parents:
+        raise HTTPException(status_code=404, detail="Frontend file not found.")
+    if requested_file.is_file():
+        return FileResponse(requested_file)
+    return FileResponse(frontend_root / "index.html")
