@@ -101,6 +101,12 @@ The root `Dockerfile` builds the React frontend and packages it with FastAPI. Fa
 
 Production mode refuses to start without a persistent PostgreSQL URL and a strong JWT secret, and it does not create public demo admin accounts. Registering through the website creates viewer accounts; use the configured bootstrap admin for operations.
 
+### If deploying the frontend on Vercel
+
+The root `vercel.json` installs Vite from `src/frontend` and builds to `src/frontend/dist`, which fixes `vite: command not found`. In Vercel, set the project **Root Directory** to `.` (the repository root) and let `vercel.json` provide the build settings.
+
+Vercel serves only the static frontend in this setup. To use it with the API, set `VITE_API_BASE_URL` in Vercel to `https://<your-render-service>/api/v1`, then set the Render service's `CORS_ORIGINS` to include your Vercel domain. For a single deployment containing both frontend and API, deploy the root Docker service on Render instead.
+
 ## Tests
 
 ```powershell
