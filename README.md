@@ -101,11 +101,19 @@ The root `Dockerfile` builds the React frontend and packages it with FastAPI. Fa
 
 Production mode refuses to start without a persistent PostgreSQL URL and a strong JWT secret, and it does not create public demo admin accounts. Registering through the website creates viewer accounts; use the configured bootstrap admin for operations.
 
-### If deploying the frontend on Vercel
+### Deploy the full app on Vercel
 
-The root `vercel.json` installs Vite from `src/frontend` and builds to `src/frontend/dist`, which fixes `vite: command not found`. In Vercel, set the project **Root Directory** to `.` (the repository root) and let `vercel.json` provide the build settings.
+The root `app.py` exposes the FastAPI application to Vercel, and root `requirements.txt` installs the backend dependencies. `vercel.json` builds the React frontend into `src/frontend/dist`; FastAPI serves those built files and handles `/api/v1/*` on the same origin. This avoids the login 404 caused by deploying only Vite's static output.
 
-Vercel serves only the static frontend in this setup. To use it with the API, set `VITE_API_BASE_URL` in Vercel to `https://<your-render-service>/api/v1`, then set the Render service's `CORS_ORIGINS` to include your Vercel domain. For a single deployment containing both frontend and API, deploy the root Docker service on Render instead.
+In Vercel, set the project **Root Directory** to `.` (the repository root) and use the repository's build settings. Add these environment variables in **Project Settings → Environment Variables** for each deployment environment:
+
+- `APP_ENV=production`
+- `DATABASE_URL`: Supabase PostgreSQL connection string using `postgresql+psycopg://...` and `sslmode=require` (URL-encode special characters in the password; use the session pooler URL if needed).
+- `JWT_SECRET_KEY`: a newly generated random secret of at least 32 characters.
+- `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`: your initial admin login, with a unique strong password.
+- `GEMINI_API_KEY`: optional; only configure a newly rotated key.
+
+Never put database passwords, JWT secrets, or Gemini keys in source files or `VITE_*` variables. The frontend calls `/api/v1` on its own origin; no `VITE_API_BASE_URL` or cross-origin CORS configuration is needed. Vercel's function is stateless, so use PostgreSQL rather than SQLite for production. The same root `Dockerfile` and `render.yaml` remain available for a single persistent Render service.
 
 ## Tests
 
