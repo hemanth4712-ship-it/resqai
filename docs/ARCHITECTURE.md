@@ -11,23 +11,25 @@
 ## Project layout
 
 ```text
-backend/
-  app/
-    agents.py       # Seven-agent workflow and explainable deterministic decisions
-    database.py     # SQLite/PostgreSQL engine and request-scoped sessions
-    main.py         # REST endpoints, authentication, approvals, simulation
-    models.py       # SQLAlchemy entities and relationships
-    schemas.py      # Pydantic request validation
-    security.py     # Password hashing and signed JWTs
-  tests/            # API and approval-gate tests
-frontend/
-  src/
-    api.ts          # Authenticated API client
-    App.tsx         # Navigation and functional module pages
-    types.ts        # Shared API response types
-    index.css       # Responsive dark command-center design system
+src/
+  backend/
+    app/
+      agents.py     # Seven-agent workflow and explainable deterministic decisions
+      database.py   # SQLite/PostgreSQL engine and request-scoped sessions
+      main.py       # REST endpoints, authentication, approvals, simulation
+      models.py     # SQLAlchemy entities and relationships
+      schemas.py    # Pydantic request validation
+      security.py   # Password hashing and signed JWTs
+    tests/          # API and approval-gate tests
+  frontend/
+    src/
+      api.ts        # Authenticated API client
+      App.tsx       # Navigation and functional module pages
+      types.ts      # Shared API response types
+      index.css     # Responsive dark command-center design system
 docs/
   ARCHITECTURE.md
+Dockerfile         # Single-service frontend + API deployment
 ```
 
 ## Database entities

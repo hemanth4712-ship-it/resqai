@@ -4,6 +4,17 @@
 
 RESQ AI is a simulation-first emergency coordination prototype. It connects incident intake, warehouse stock, fleet availability, explainable AI recommendations, and human-approved simulated delivery plans.
 
+## Project layout
+
+```text
+src/
+  backend/    # FastAPI API, database models, and tests
+  frontend/   # React application and static assets
+docs/
+Dockerfile   # Single-service full-stack deployment
+render.yaml
+```
+
 ## What works in this prototype
 
 - FastAPI REST API with JWT login, role checks, validation, audit records, and a SQLite development database.
@@ -21,7 +32,7 @@ Prerequisites: Python 3.11+ (the `py` launcher), Node.js 20+, and npm.
 2. In PowerShell, install backend dependencies and start the API:
 
    ```powershell
-   cd backend
+   cd src\backend
    py -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
@@ -30,7 +41,7 @@ Prerequisites: Python 3.11+ (the `py` launcher), Node.js 20+, and npm.
 3. In a second terminal, install frontend dependencies and start Vite:
 
    ```powershell
-   cd frontend
+   cd src\frontend
    npm.cmd install
    npm.cmd run dev
    ```
@@ -93,13 +104,13 @@ Production mode refuses to start without a persistent PostgreSQL URL and a stron
 ## Tests
 
 ```powershell
-cd backend
+cd src\backend
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest
 ```
 
 ```powershell
-cd frontend
+cd src\frontend
 npm.cmd install
 npm.cmd run build
 ```
